@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#7e22ce">
+<title>ジュエルマッチ</title>
+<style>
+  :root{
+    --bg0:#1a0b2e;
+    --bg1:#2a1245;
+    --accent:#7e22ce;
+    --accent-light:#a855f7;
+    --accent-glow:#c084fc;
+    --text:#f5f3ff;
+    --text-dim:#c4b5e0;
+    --panel:rgba(43,18,69,0.72);
+    --panel-border:rgba(168,85,247,0.35);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+  html,body{
+    height:100%;
+    width:100%;
+    overflow:hidden;
+    overscroll-behavior:none;
+    touch-action:manipulation;
+  }
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+    background:radial-gradient(circle at 50% 0%,var(--bg1),var(--bg0) 70%);
+    color:var(--text);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  #app{
+    position:relative;
+    width:100%;
+    max-width:480px;
+    height:100dvh;
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    padding:env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 8px) 12px;
+    gap:10px;
+  }
+
+  /* Header / HUD */
+  header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding-top:8px;
+    flex:0 0 auto;
+  }
+  .title{
+    font-size:clamp(18px,5.4vw,24px);
+    font-weight:800;
+    letter-spacing:0.5px;
+    background:linear-gradient(90deg,var(--accent-glow),var(--accent-light));
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+    filter:drop-shadow(0 1px 6px rgba(168,85,247,0.4));
+  }
+  .icon-btn{
+    width:40px;height:40px;
+    border:1px solid var(--panel-border);
+    background:var(--panel);
+    color:var(--text);
+    border-radius:12px;
+    font-size:18px;
+    display:flex;align-items:center;justify-content:center;
+    cursor:pointer;
+    transition:transform .12s ease,background .2s;
+  }
+  .icon-btn:active{transform:scale(0.9);}
+
+  .hud{
+    display:flex;
+    gap:8px;
+    flex:0 0 auto;
+  }
+  .stat{
+    flex:1;
+    background:var(--panel);
+    border:1px solid var(--panel-border);
+    border-radius:14px;
+    padding:8px 6px;
+    text-align:center;
+    backdrop-filter:blur(6px);
+  }
+  .stat .label{
+    font-size:10px;
+    color:var(--text-dim);
+    letter-spacing:1px;
+    text-transform:uppercase;
+  }
+  .stat .value{
+    font-size:clamp(16px,5vw,22px);
+    font-weight:800;
+    margin-top:2px;
+    font-variant-numeric:tabular-nums;
+  }
+  .stat.moves .value.low{color:#fb7185;}
+
+  /* Board */
+  .board-wrap{
+    flex:1 1 auto;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:0;
+  }
+  #board{
+    position:relative;
+    background:linear-gradient(160deg,rgba(60,25,95,0.55),rgba(30,12,50,0.55));
+    border:1px solid var(--panel-border);
+    border-radius:18px;
+    box-shadow:0 10px 40px rgba(126,34,206,0.25),inset 0 0 0 1px rgba(255,255,255,0.03);
+    touch-action:none;
+  }
+  #gameCanvas{
+    display:block;
+    border-radius:18px;
+  }
+
+  .combo-pop{
+    position:absolute;
+    pointer-events:none;
+    font-weight:800;
+    font-size:22px;
+    color:var(--accent-glow);
+    text-shadow:0 2px 10px rgba(0,0,0,0.6);
+    transform:translate(-50%,-50%);
+    animation:comboFloat .8s ease-out forwards;
+    z-index:5;
+  }
+  @keyframes comboFloat{
+    0%{opacity:0;transform:translate(-50%,-50%) scale(0.6);}
+    20%{opacity:1;transform:translate(-50%,-90%) scale(1.1);}
+    100%{opacity:0;transform:translate(-50%,-160%) scale(1);}
+  }
+
+  /* Overlays */
+  .overlay{
+    position:absolute;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    padding:24px;
+    background:radial-gradient(circle at 50% 35%,rgba(42,18,69,0.92),rgba(15,6,30,0.96));
+    backdrop-filter:blur(4px);
+    z-index:20;
+    gap:18px;
+  }
+  .overlay.hidden{display:none;}
+  .big-title{
+    font-size:clamp(30px,9vw,46px);
+    font-weight:900;
+    background:linear-gradient(90deg,var(--accent-glow),var(--accent-light),#f0abfc);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+    letter-spacing:1px;
+    filter:drop-shadow(0 3px 14px rgba(168,85,247,0.5));
+  }
+  .sub{
+    color:var(--text-dim);
+    font-size:14px;
+    line-height:1.7;
+    max-width:300px;
+  }
+  .btn{
+    border:none;
+    background:linear-gradient(135deg,var(--accent-light),var(--accent));
+    color:#fff;
+    font-size:18px;
+    font-weight:800;
+    padding:15px 44px;
+    border-radius:999px;
+    cursor:pointer;
+    box-shadow:0 8px 24px rgba(126,34,206,0.5);
+    transition:transform .12s ease,box-shadow .2s;
+    letter-spacing:1px;
+  }
+  .btn:active{transform:scale(0.94);box-shadow:0 4px 14px rgba(126,34,206,0.4);}
+
+  .result-scores{
+    display:flex;
+    gap:18px;
+  }
+  .result-card{
+    background:var(--panel);
+    border:1px solid var(--panel-border);
+    border-radius:16px;
+    padding:14px 22px;
+    min-width:110px;
+  }
+  .result-card .label{font-size:11px;color:var(--text-dim);letter-spacing:1px;}
+  .result-card .value{font-size:28px;font-weight:900;margin-top:4px;font-variant-numeric:tabular-nums;}
+  .new-best{
+    color:#fde047;
+    font-weight:800;
+    font-size:15px;
+    animation:pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.55;}}
+
+  .jewel-deco{font-size:46px;letter-spacing:6px;filter:drop-shadow(0 4px 10px rgba(0,0,0,0.4));}
+  .hint{font-size:12px;color:var(--text-dim);opacity:0.85;}
+</style>
+
+<style>/* spark-ux-v1 */input:not([type=button]):not([type=submit]):not([readonly]),textarea,select{font-size:16px}html{-webkit-text-size-adjust:100%}body{overscroll-behavior:none}button{touch-action:manipulation}</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ジュエルマッチ">
+<!-- spark-pwa-v1 -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="ジュエルマッチ">
+<meta property="og:description" content="隣どうしを入れ替えて同じ宝石を3つ揃えて消す！連鎖で高得点">
+<meta property="og:url" content="https://maxtakaharu34-cmd.github.io/match3-jp">
+<meta property="og:image" content="https://maxtakaharu34-cmd.github.io/match3-jp/icon.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ジュエルマッチ">
+<meta name="twitter:description" content="隣どうしを入れ替えて同じ宝石を3つ揃えて消す！連鎖で高得点">
+<meta name="twitter:image" content="https://maxtakaharu34-cmd.github.io/match3-jp/icon.svg">
+<!-- spark-og-v1 -->
+<style>/* spark-ux-v2 */*{-webkit-touch-callout:none}html{scroll-behavior:smooth;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}input,select,textarea{-webkit-appearance:none;appearance:none}button{cursor:pointer}button:disabled{cursor:not-allowed}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid #5fc4ff;outline-offset:2px}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}}</style>
+<script>/* spark-ux-v2 haptic */(function(){if(!navigator.vibrate)return;var last=0;document.addEventListener("click",function(e){var now=Date.now();if(now-last<50)return;var t=e.target&&e.target.closest&&e.target.closest("button,a[role=button],[data-haptic]");if(!t||t.disabled)return;last=now;try{navigator.vibrate(8)}catch(_){}},{passive:true});})();</script>
+<style>/* spark-ux-v3 */#sx-loading{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:11000;display:none;align-items:center;justify-content:center;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}#sx-loading.show{display:flex}#sx-loading .sp{width:50px;height:50px;border:5px solid rgba(255,255,255,.2);border-top-color:#5fc4ff;border-radius:50%;animation:sx-spin .8s linear infinite}@keyframes sx-spin{to{transform:rotate(360deg)}}.sx-toast{position:fixed;bottom:80px;left:50%;transform:translate(-50%,30px);background:#222;color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;z-index:11500;opacity:0;transition:opacity .3s,transform .3s;max-width:90%;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.4);font-family:system-ui,-apple-system,sans-serif;pointer-events:none}.sx-toast.show{opacity:1;transform:translate(-50%,0)}.sx-toast-success{background:#10b981}.sx-toast-error{background:#ef4444}.sx-toast-warn{background:#f59e0b}.sx-pwa-banner{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(20,20,30,.95);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px;z-index:9998;max-width:92%;width:340px;box-shadow:0 8px 24px rgba(0,0,0,.5);font-size:13px;font-family:system-ui,-apple-system,sans-serif;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);animation:sx-pwa-in .35s ease-out}@keyframes sx-pwa-in{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translateX(-50%)}}.sx-pwa-banner .ico{font-size:22px;flex-shrink:0}.sx-pwa-banner .body{flex:1;line-height:1.3;min-width:0}.sx-pwa-banner .body b{display:block;font-size:12px;font-weight:700;margin-bottom:1px}.sx-pwa-banner .body span{font-size:10px;opacity:.7;display:block}.sx-pwa-banner button{flex-shrink:0;background:#5fc4ff;color:#000;border:0;padding:7px 12px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}.sx-pwa-banner button.x{background:transparent;color:#aaa;font-size:18px;padding:0;width:26px;height:26px;line-height:1}.sx-alert{padding:10px 14px;border-radius:10px;font-size:13px;line-height:1.5;border:1.5px solid;font-family:system-ui,sans-serif}.sx-alert-error{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.4);color:#fff}.sx-alert-warn{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.4);color:#fff}.sx-alert-info{background:rgba(95,196,255,.12);border-color:rgba(95,196,255,.4);color:#fff}</style>
+<script>/* spark-ux-v3 */(function(){if(window.SX)return;function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}var SX={};window.SX=SX;var lEl=null,lN=0;SX.loading=function(on){if(on){lN++;if(!lEl){lEl=el("div");lEl.id="sx-loading";lEl.appendChild(el("div","sp"));document.body.appendChild(lEl)}lEl.classList.add("show")}else{lN=Math.max(0,lN-1);if(lN===0&&lEl)lEl.classList.remove("show")}};SX.toast=function(msg,opts){opts=opts||{};var t=el("div","sx-toast sx-toast-"+(opts.type||"info"),msg);document.body.appendChild(t);requestAnimationFrame(function(){t.classList.add("show")});setTimeout(function(){t.classList.remove("show");setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t)},300)},opts.duration||2200)};SX.success=function(m){SX.toast(m,{type:"success"})};SX.error=function(m,o){SX.toast(m,Object.assign({type:"error",duration:3500},o||{}))};SX.warn=function(m){SX.toast(m,{type:"warn"})};SX.alert=function(msg,kind){var d=el("div","sx-alert sx-alert-"+(kind||"info"),msg);return d};function pwa(){try{if(matchMedia("(display-mode: standalone)").matches)return;if(navigator.standalone)return;var key="sx-pwa-dismissed";var d=0;try{d=parseInt(localStorage.getItem(key)||"0",10)}catch(_){}if(Date.now()-d<7*86400000)return;var deferred=null,banner=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();deferred=e;show("android")});var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent);if(isIOS&&!navigator.standalone){setTimeout(function(){show("ios")},6000)}function show(platform){if(banner)return;banner=el("div","sx-pwa-banner");banner.appendChild(el("div","ico","📱"));var b=el("div","body");b.appendChild(el("b","",platform==="ios"?"ホームに追加で再アクセス簡単！":"アプリとしてインストールできます"));b.appendChild(el("span","",platform==="ios"?"共有 → ホーム画面に追加":"タップでインストール"));banner.appendChild(b);var add=el("button","","追加");add.addEventListener("click",function(){if(deferred){deferred.prompt();deferred.userChoice.finally(function(){dismiss()})}else{SX.toast(platform==="ios"?"共有 → 「ホーム画面に追加」":"対応ブラウザでお試しを",{duration:4000});dismiss()}});var x=el("button","x","✕");x.addEventListener("click",dismiss);banner.appendChild(add);banner.appendChild(x);document.body.appendChild(banner);}function dismiss(){if(banner&&banner.parentNode)banner.parentNode.removeChild(banner);banner=null;try{localStorage.setItem(key,String(Date.now()))}catch(_){}}}catch(_){}}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",pwa);else pwa();})();</script>
+<script>/* spark-track-v1 */(function(){if(window.SX_TRACKED)return;window.SX_TRACKED=true;var SU="https://qheeiwmzkhovlfdruomk.supabase.co",SK="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFoZWVpd216a2hvdmxmZHJ1b21rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY2NzkyMTEsImV4cCI6MjA5MjI1NTIxMX0.eVKps24w6oydFOIQINhcuAXWlp29fXqylWOX8MxMRe0";var slug="match3-jp";var sid="";try{sid=sessionStorage.getItem("sx_sid");if(!sid){sid=Math.random().toString(36).slice(2,10);sessionStorage.setItem("sx_sid",sid)}}catch(_){sid=Math.random().toString(36).slice(2,10)}var utm="";try{var p=new URLSearchParams(location.search);utm=p.get("utm_source")||p.get("ref")||""}catch(_){}var body={app_slug:slug,ref:(document.referrer||"").slice(0,200)||null,utm:utm.slice(0,50)||null,ua_mobile:/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent),session_id:sid};try{fetch(SU+"/rest/v1/pageviews",{method:"POST",headers:{"apikey":SK,"Authorization":"Bearer "+SK,"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify(body),keepalive:true}).catch(function(){})}catch(_){}})();</script>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title">💎 ジュエルマッチ</div>
+    <button class="icon-btn" id="muteBtn" aria-label="ミュート切替">🔊</button>
+  </header>
+
+  <div class="hud">
+    <div class="stat">
+      <div class="label">スコア</div>
+      <div class="value" id="scoreVal">0</div>
+    </div>
+    <div class="stat moves">
+      <div class="label">残り手数</div>
+      <div class="value" id="movesVal">30</div>
+    </div>
+    <div class="stat">
+      <div class="label">ハイスコア</div>
+      <div class="value" id="bestVal">0</div>
+    </div>
+  </div>
+
+  <div class="board-wrap">
+    <div id="board">
+      <canvas id="gameCanvas"></canvas>
+    </div>
+  </div>
+
+  <!-- Start overlay -->
+  <div class="overlay" id="startOverlay">
+    <div class="jewel-deco">💎🔶🟢🔷🟣</div>
+    <div class="big-title">ジュエルマッチ</div>
+    <p class="sub">
+      隣り合う宝石を入れ替えて<br>
+      同じ色を縦か横に3つ以上そろえよう。<br>
+      連鎖でスコア倍増！手数は<b>30回</b>。
+    </p>
+    <button class="btn" id="startBtn">スタート</button>
+    <p class="hint">タップで2つ選ぶ／スワイプで入れ替え</p>
+  </div>
+
+  <!-- Game over overlay -->
+  <div class="overlay hidden" id="overOverlay">
+    <div class="big-title">ゲーム終了</div>
+    <div class="result-scores">
+      <div class="result-card">
+        <div class="label">スコア</div>
+        <div class="value" id="finalScore">0</div>
+      </div>
+      <div class="result-card">
+        <div class="label">ハイスコア</div>
+        <div class="value" id="finalBest">0</div>
+      </div>
+    </div>
+    <div class="new-best" id="newBestMsg" style="display:none;">✨ ハイスコア更新！ ✨</div>
+    <button class="btn" id="restartBtn">もう一度</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- Config ----------
+  var SIZE = 8;                 // 8x8 board
+  var START_MOVES = 30;
+  var STORE_KEY = "match3-jp-best";
+
+  // 6 jewel colors. Each: base + highlight for a glossy look, plus a tiny emoji-ish glyph color.
+  var COLORS = [
+    {a:"#f43f5e", b:"#fb7185", c:"#7f1d2e"}, // red
+    {a:"#f59e0b", b:"#fcd34d", c:"#7c4a06"}, // amber
+    {a:"#22c55e", b:"#86efac", c:"#0f5132"}, // green
+    {a:"#3b82f6", b:"#93c5fd", c:"#10316b"}, // blue
+    {a:"#a855f7", b:"#d8b4fe", c:"#4c1d6b"}, // purple
+    {a:"#06b6d4", b:"#67e8f9", c:"#0b4955"}  // cyan
+  ];
+  var NCOLORS = COLORS.length;
+
+  // ---------- DOM ----------
+  var canvas = document.getElementById("gameCanvas");
+  var ctx = canvas.getContext("2d");
+  var boardEl = document.getElementById("board");
+  var scoreVal = document.getElementById("scoreVal");
+  var movesVal = document.getElementById("movesVal");
+  var bestVal  = document.getElementById("bestVal");
+  var startOverlay = document.getElementById("startOverlay");
+  var overOverlay  = document.getElementById("overOverlay");
+  var startBtn = document.getElementById("startBtn");
+  var restartBtn = document.getElementById("restartBtn");
+  var muteBtn = document.getElementById("muteBtn");
+  var finalScore = document.getElementById("finalScore");
+  var finalBest = document.getElementById("finalBest");
+  var newBestMsg = document.getElementById("newBestMsg");
+
+  // ---------- State ----------
+  var grid = [];        // grid[r][c] = color index, or -1 (empty)
+  var cell = 40;        // pixel size of a cell (recomputed on resize)
+  var dpr = 1;
+  var score = 0;
+  var moves = START_MOVES;
+  var best = 0;
+  var state = "idle";   // idle | playing | busy | over
+  var muted = false;
+
+  // per-cell render info for animation
+  // cells[r][c] = {color, x, y (current px offset for falling), scale, alpha}
+  var cells = [];
+
+  var selected = null;  // {r,c} when a jewel is picked by tap
+  var animating = false;
+
+  // ---------- Audio ----------
+  var actx = null;
+  function ensureAudio(){
+    if(actx) return;
+    try{
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+    }catch(e){ actx = null; }
+  }
+  function beep(freq, dur, type, vol){
+    if(muted || !actx) return;
+    try{
+      var o = actx.createOscillator();
+      var g = actx.createGain();
+      o.type = type || "sine";
+      o.frequency.value = freq;
+      var now = actx.currentTime;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(vol||0.18, now+0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now+dur);
+      o.connect(g); g.connect(actx.destination);
+      o.start(now); o.stop(now+dur+0.02);
+    }catch(e){}
+  }
+  function sfxSwap(){ beep(440,0.10,"triangle",0.14); }
+  function sfxInvalid(){ beep(150,0.16,"sawtooth",0.12); }
+  function sfxMatch(combo){
+    var base = 520 + combo*90;
+    beep(base,0.12,"square",0.16);
+    setTimeout(function(){ beep(base*1.25,0.12,"square",0.13); }, 70);
+  }
+  function sfxOver(){
+    beep(330,0.18,"sine",0.16);
+    setTimeout(function(){ beep(247,0.22,"sine",0.16); },150);
+    setTimeout(function(){ beep(196,0.34,"sine",0.16); },330);
+  }
+
+  // ---------- Board helpers ----------
+  function randColor(){ return Math.floor(Math.random()*NCOLORS); }
+
+  function makeGridNoMatches(){
+    var g = [];
+    for(var r=0;r<SIZE;r++){
+      g[r]=[];
+      for(var c=0;c<SIZE;c++){
+        var col;
+        var guard=0;
+        do{
+          col = randColor();
+          guard++;
+        }while(guard<50 && (
+          (c>=2 && g[r][c-1]===col && g[r][c-2]===col) ||
+          (r>=2 && g[r-1][c]===col && g[r-2][c]===col)
+        ));
+        g[r][c]=col;
+      }
+    }
+    return g;
+  }
+
+  function initCells(){
+    cells = [];
+    for(var r=0;r<SIZE;r++){
+      cells[r]=[];
+      for(var c=0;c<SIZE;c++){
+        cells[r][c]={ color:grid[r][c], x:0, y:0, scale:1, alpha:1 };
+      }
+    }
+  }
+
+  // Find all matched cells (>=3 in a row/col). Returns 2D bool + list of run sizes for scoring.
+  function findMatches(){
+    var matched = [];
+    for(var r=0;r<SIZE;r++){ matched[r]=[]; for(var c=0;c<SIZE;c++) matched[r][c]=false; }
+    var runs = []; // {cellsCount}
+
+    // horizontal
+    for(var r=0;r<SIZE;r++){
+      var run=1;
+      for(var c=1;c<=SIZE;c++){
+        var same = c<SIZE && grid[r][c]!==-1 && grid[r][c]===grid[r][c-1];
+        if(same){ run++; }
+        else{
+          if(run>=3){
+            for(var k=0;k<run;k++) matched[r][c-1-k]=true;
+            runs.push(run);
+          }
+          run=1;
+        }
+      }
+    }
+    // vertical
+    for(var c2=0;c2<SIZE;c2++){
+      var vrun=1;
+      for(var r2=1;r2<=SIZE;r2++){
+        var same2 = r2<SIZE && grid[r2][c2]!==-1 && grid[r2][c2]===grid[r2-1][c2];
+        if(same2){ vrun++; }
+        else{
+          if(vrun>=3){
+            for(var k2=0;k2<vrun;k2++) matched[r2-1-k2][c2]=true;
+            runs.push(vrun);
+          }
+          vrun=1;
+        }
+      }
+    }
+    return {matched:matched, runs:runs};
+  }
+
+  function hasAnyMatch(){
+    return findMatches().runs.length>0;
+  }
+
+  // ---------- Sizing ----------
+  function resize(){
+    // Fit the board into the available board-wrap area as a square.
+    var wrap = boardEl.parentElement;
+    var maxW = wrap.clientWidth;
+    var maxH = wrap.clientHeight;
+    var side = Math.floor(Math.min(maxW, maxH));
+    side = Math.max(side, 120);
+    cell = Math.floor(side / SIZE);
+    var px = cell * SIZE;
+    boardEl.style.width = px + "px";
+    boardEl.style.height = px + "px";
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = px * dpr;
+    canvas.height = px * dpr;
+    canvas.style.width = px + "px";
+    canvas.style.height = px + "px";
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    draw();
+  }
+
+  // ---------- Drawing ----------
+  function roundRect(x,y,w,h,r){
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);
+    ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);
+    ctx.arcTo(x,y,x+w,y,r);
+    ctx.closePath();
+  }
+
+  function drawJewel(px, py, sizePx, colorIdx, scale, alpha, isSel){
+    if(colorIdx<0 || alpha<=0) return;
+    var col = COLORS[colorIdx];
+    var pad = sizePx*0.12;
+    var s = (sizePx - pad*2) * scale;
+    var cx = px + sizePx/2;
+    var cy = py + sizePx/2;
+    var x = cx - s/2;
+    var y = cy - s/2;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // selection glow ring
+    if(isSel){
+      ctx.save();
+      ctx.shadowColor = "rgba(255,255,255,0.9)";
+      ctx.shadowBlur = 16;
+      roundRect(x-2,y-2,s+4,s+4, s*0.28);
+      ctx.strokeStyle = "rgba(255,255,255,0.95)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // body gradient
+    var grad = ctx.createLinearGradient(x, y, x+s, y+s);
+    grad.addColorStop(0, col.b);
+    grad.addColorStop(0.5, col.a);
+    grad.addColorStop(1, col.c);
+    roundRect(x, y, s, s, s*0.26);
+    ctx.fillStyle = grad;
+    ctx.shadowColor = "rgba(0,0,0,0.35)";
+    ctx.shadowBlur = s*0.12;
+    ctx.shadowOffsetY = s*0.05;
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.shadowOffsetY = 0;
+
+    // inner facet
+    var g2 = ctx.createLinearGradient(x, y, x, y+s);
+    g2.addColorStop(0, "rgba(255,255,255,0.55)");
+    g2.addColorStop(0.4, "rgba(255,255,255,0.0)");
+    roundRect(x+s*0.12, y+s*0.10, s*0.76, s*0.5, s*0.18);
+    ctx.fillStyle = g2;
+    ctx.fill();
+
+    // sparkle highlight
+    ctx.beginPath();
+    ctx.arc(x+s*0.32, y+s*0.30, s*0.07, 0, Math.PI*2);
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function draw(){
+    var px = cell*SIZE;
+    ctx.clearRect(0,0,px,px);
+
+    // board cell backgrounds (checkerboard subtle)
+    for(var r=0;r<SIZE;r++){
+      for(var c=0;c<SIZE;c++){
+        var bx = c*cell, by = r*cell;
+        ctx.fillStyle = ((r+c)%2===0) ? "rgba(255,255,255,0.035)" : "rgba(0,0,0,0.08)";
+        roundRect(bx+2, by+2, cell-4, cell-4, 8);
+        ctx.fill();
+      }
+    }
+
+    // jewels
+    for(var r2=0;r2<SIZE;r2++){
+      for(var c2=0;c2<SIZE;c2++){
+        var cellObj = cells[r2][c2];
+        if(!cellObj || cellObj.color<0) continue;
+        var isSel = selected && selected.r===r2 && selected.c===c2;
+        var drawX = c2*cell + cellObj.x;
+        var drawY = r2*cell + cellObj.y;
+        drawJewel(drawX, drawY, cell, cellObj.color, cellObj.scale, cellObj.alpha, isSel);
+      }
+    }
+  }
+
+  // ---------- Animation engine ----------
+  function animateFrame(steps, onDone){
+    // steps: function(progress 0..1) -> returns nothing, mutates cells. Called each frame.
+    var duration = steps.duration || 160;
+    var startT = null;
+    animating = true;
+    function loop(t){
+      if(startT===null) startT = t;
+      var p = Math.min(1, (t-startT)/duration);
+      var e = steps.ease ? steps.ease(p) : p;
+      steps.update(e);
+      draw();
+      if(p<1){ requestAnimationFrame(loop); }
+      else{ animating=false; if(onDone) onDone(); }
+    }
+    requestAnimationFrame(loop);
+  }
+  function easeOut(p){ return 1-Math.pow(1-p,3); }
+  function easeInBack(p){ var c1=1.2; return c1*p*p*p - (c1-0)*p*p; }
+
+  // Swap two adjacent cells visually then logically.
+  function animateSwap(a, b, onDone){
+    var dxA = (b.c - a.c)*cell, dyA = (b.r - a.r)*cell;
+    var ca = cells[a.r][a.c], cb = cells[b.r][b.c];
+    animateFrame({
+      duration:150, ease:easeOut,
+      update:function(p){
+        ca.x = dxA*p; ca.y = dyA*p;
+        cb.x = -dxA*p; cb.y = -dyA*p;
+      }
+    }, function(){
+      ca.x=0; ca.y=0; cb.x=0; cb.y=0;
+      // swap logical grid + cell colors
+      var tg = grid[a.r][a.c]; grid[a.r][a.c]=grid[b.r][b.c]; grid[b.r][b.c]=tg;
+      cells[a.r][a.c].color = grid[a.r][a.c];
+      cells[b.r][b.c].color = grid[b.r][b.c];
+      if(onDone) onDone();
+    });
+  }
+
+  // Animate clearing of matched cells (shrink + fade), then collapse + refill, then cascade.
+  function processMatches(combo){
+    var res = findMatches();
+    if(res.runs.length===0){
+      // chain ended
+      animating = false;
+      checkGameEnd();
+      return;
+    }
+
+    combo = combo || 1;
+
+    // scoring: base 10 per cell, run bonuses, combo multiplier
+    var cellsCleared = 0;
+    var runBonus = 0;
+    for(var i=0;i<res.runs.length;i++){
+      var n = res.runs[i];
+      cellsCleared += n;
+      if(n===4) runBonus += 50;
+      else if(n>=5) runBonus += 150;
+    }
+    var gained = Math.round((cellsCleared*10 + runBonus) * combo);
+    score += gained;
+    updateHUD();
+    sfxMatch(combo);
+    if(combo>=2) showCombo(combo);
+
+    // mark cells for clearing animation
+    var m = res.matched;
+    animateFrame({
+      duration:180, ease:easeOut,
+      update:function(p){
+        for(var r=0;r<SIZE;r++) for(var c=0;c<SIZE;c++){
+          if(m[r][c]){
+            cells[r][c].scale = 1 - p;
+            cells[r][c].alpha = 1 - p;
+          }
+        }
+      }
+    }, function(){
+      // remove matched from grid
+      for(var r=0;r<SIZE;r++) for(var c=0;c<SIZE;c++){
+        if(m[r][c]){ grid[r][c]=-1; }
+      }
+      collapseAndRefill(combo);
+    });
+  }
+
+  // Gravity: drop existing jewels down, spawn new ones from above, animate the fall,
+  // then continue the cascade. Empty cells in `grid` are marked -1 before this runs.
+  function collapseAndRefill(combo){
+    var offset = []; // initial y offset (px) for each cell before it settles
+    for(var r=0;r<SIZE;r++){ offset[r]=[]; for(var c=0;c<SIZE;c++) offset[r][c]=0; }
+
+    for(var c=0;c<SIZE;c++){
+      // gather surviving colors top-to-bottom, preserving order
+      var colVals=[];
+      for(var r=0;r<SIZE;r++){
+        if(grid[r][c]!==-1) colVals.push(grid[r][c]);
+      }
+      var emptyCount = SIZE - colVals.length;
+      // rebuild column: top `emptyCount` cells are brand-new jewels, then the survivors
+      var newCol = [];
+      for(var k=0;k<emptyCount;k++) newCol.push(randColor());
+      for(var k2=0;k2<colVals.length;k2++) newCol.push(colVals[k2]);
+
+      for(var r2=0;r2<SIZE;r2++){
+        grid[r2][c] = newCol[r2];
+        cells[r2][c].color = newCol[r2];
+        cells[r2][c].scale = 1;
+        cells[r2][c].alpha = 1;
+        // every cell in a column with empties shifts down by emptyCount rows,
+        // so start it that many rows above its final spot and slide down
+        offset[r2][c] = -emptyCount*cell;
+      }
+    }
+
+    // animate the drop
+    animateFrame({
+      duration:260, ease:easeOut,
+      update:function(p){
+        for(var r=0;r<SIZE;r++) for(var c=0;c<SIZE;c++){
+          cells[r][c].y = offset[r][c]*(1-p);
+        }
+      }
+    }, function(){
+      for(var r=0;r<SIZE;r++) for(var c=0;c<SIZE;c++) cells[r][c].y=0;
+      processMatches(combo+1); // continue cascade
+    });
+  }
+
+  // ---------- Combo popup ----------
+  function showCombo(combo){
+    var pop = document.createElement("div");
+    pop.className = "combo-pop";
+    pop.textContent = combo + " 連鎖!";
+    pop.style.left = "50%";
+    pop.style.top = "42%";
+    boardEl.appendChild(pop);
+    setTimeout(function(){ if(pop.parentNode) pop.parentNode.removeChild(pop); }, 850);
+  }
+
+  // ---------- Interaction ----------
+  function cellAt(clientX, clientY){
+    var rect = canvas.getBoundingClientRect();
+    var x = clientX - rect.left;
+    var y = clientY - rect.top;
+    if(x<0||y<0||x>=rect.width||y>=rect.height) return null;
+    var c = Math.floor(x / (rect.width/SIZE));
+    var r = Math.floor(y / (rect.height/SIZE));
+    if(r<0||r>=SIZE||c<0||c>=SIZE) return null;
+    return {r:r, c:c};
+  }
+
+  function adjacent(a,b){
+    return (Math.abs(a.r-b.r)+Math.abs(a.c-b.c))===1;
+  }
+
+  // Attempt a swap between a and b. Validates match.
+  function trySwap(a, b){
+    if(state!=="playing" || animating) return;
+    if(!adjacent(a,b)) return;
+
+    state = "busy";
+    selected = null;
+    sfxSwap();
+
+    animateSwap(a, b, function(){
+      if(hasAnyMatch()){
+        // valid move
+        moves--;
+        updateHUD();
+        // start cascade
+        processMatches(1);
+        // after cascade resolves, processMatches' chain-end calls checkGameEnd,
+        // but we must reset state to playing there.
+      }else{
+        // revert
+        sfxInvalid();
+        animateSwap(a, b, function(){
+          state = "playing";
+        });
+      }
+    });
+  }
+
+  // pointer handling: supports tap-select-two and swipe
+  var pointerDown = null; // {r,c,x,y}
+  var swipeHandled = false;
+
+  function onDown(clientX, clientY){
+    if(state!=="playing" || animating) return;
+    var cellPos = cellAt(clientX, clientY);
+    if(!cellPos) return;
+    pointerDown = {r:cellPos.r, c:cellPos.c, x:clientX, y:clientY};
+    swipeHandled = false;
+  }
+
+  function onMove(clientX, clientY){
+    if(!pointerDown || swipeHandled || state!=="playing" || animating) return;
+    var dx = clientX - pointerDown.x;
+    var dy = clientY - pointerDown.y;
+    var thresh = cell*0.45;
+    if(Math.abs(dx)<thresh && Math.abs(dy)<thresh) return;
+    var target = {r:pointerDown.r, c:pointerDown.c};
+    if(Math.abs(dx)>Math.abs(dy)){
+      target.c += dx>0 ? 1 : -1;
+    }else{
+      target.r += dy>0 ? 1 : -1;
+    }
+    if(target.r<0||target.r>=SIZE||target.c<0||target.c>=SIZE){ pointerDown=null; return; }
+    swipeHandled = true;
+    var from = {r:pointerDown.r, c:pointerDown.c};
+    pointerDown = null;
+    selected = null;
+    trySwap(from, target);
+  }
+
+  function onUp(clientX, clientY){
+    if(state!=="playing" || animating){ pointerDown=null; return; }
+    if(!pointerDown){ return; }
+    if(swipeHandled){ pointerDown=null; return; }
+
+    // treat as tap
+    var cellPos = cellAt(clientX, clientY);
+    pointerDown = null;
+    if(!cellPos) return;
+
+    if(!selected){
+      selected = cellPos;
+      draw();
+      ensureAudio();
+      beep(620,0.05,"sine",0.08);
+    }else{
+      if(selected.r===cellPos.r && selected.c===cellPos.c){
+        selected = null; // deselect
+        draw();
+      }else if(adjacent(selected, cellPos)){
+        var from = selected;
+        trySwap(from, cellPos);
+      }else{
+        // reselect new jewel
+        selected = cellPos;
+        draw();
+        beep(620,0.05,"sine",0.08);
+      }
+    }
+  }
+
+  // Mouse events
+  canvas.addEventListener("mousedown", function(e){ ensureAudio(); onDown(e.clientX, e.clientY); });
+  window.addEventListener("mousemove", function(e){ onMove(e.clientX, e.clientY); });
+  window.addEventListener("mouseup", function(e){ onUp(e.clientX, e.clientY); });
+
+  // Touch events
+  canvas.addEventListener("touchstart", function(e){
+    ensureAudio();
+    if(e.touches.length>0){ onDown(e.touches[0].clientX, e.touches[0].clientY); }
+    e.preventDefault();
+  }, {passive:false});
+  canvas.addEventListener("touchmove", function(e){
+    if(e.touches.length>0){ onMove(e.touches[0].clientX, e.touches[0].clientY); }
+    e.preventDefault();
+  }, {passive:false});
+  canvas.addEventListener("touchend", function(e){
+    var t = (e.changedTouches && e.changedTouches.length>0) ? e.changedTouches[0] : null;
+    if(t){ onUp(t.clientX, t.clientY); }
+    e.preventDefault();
+  }, {passive:false});
+
+  // prevent double-tap zoom on the whole app
+  document.addEventListener("dblclick", function(e){ e.preventDefault(); }, {passive:false});
+  document.addEventListener("gesturestart", function(e){ e.preventDefault(); });
+
+  // ---------- HUD / flow ----------
+  function updateHUD(){
+    scoreVal.textContent = score;
+    movesVal.textContent = moves;
+    bestVal.textContent = best;
+    var mv = document.querySelector(".stat.moves .value");
+    if(moves<=5){ mv.classList.add("low"); } else { mv.classList.remove("low"); }
+  }
+
+  function checkGameEnd(){
+    // called at the end of every cascade
+    if(moves<=0){
+      gameOver();
+    }else{
+      state = "playing";
+    }
+  }
+
+  function gameOver(){
+    state = "over";
+    selected = null;
+    var isNew = false;
+    if(score > best){
+      best = score;
+      try{ localStorage.setItem(STORE_KEY, String(best)); }catch(e){}
+      isNew = true;
+    }
+    updateHUD();
+    finalScore.textContent = score;
+    finalBest.textContent = best;
+    newBestMsg.style.display = isNew ? "block" : "none";
+    overOverlay.classList.remove("hidden");
+    sfxOver();
+  }
+
+  function loadBest(){
+    try{
+      var v = localStorage.getItem(STORE_KEY);
+      best = v ? (parseInt(v,10)||0) : 0;
+    }catch(e){ best = 0; }
+  }
+
+  function newGame(){
+    score = 0;
+    moves = START_MOVES;
+    selected = null;
+    animating = false;
+    grid = makeGridNoMatches();
+    initCells();
+    updateHUD();
+    state = "playing";
+    draw();
+  }
+
+  // ---------- Buttons ----------
+  startBtn.addEventListener("click", function(){
+    ensureAudio();
+    startOverlay.classList.add("hidden");
+    newGame();
+    beep(660,0.10,"triangle",0.14);
+  });
+  restartBtn.addEventListener("click", function(){
+    ensureAudio();
+    overOverlay.classList.add("hidden");
+    newGame();
+    beep(660,0.10,"triangle",0.14);
+  });
+  muteBtn.addEventListener("click", function(){
+    muted = !muted;
+    muteBtn.textContent = muted ? "🔇" : "🔊";
+    if(!muted){ ensureAudio(); beep(520,0.08,"sine",0.12); }
+  });
+
+  // ---------- Boot ----------
+  window.addEventListener("resize", resize);
+  window.addEventListener("orientationchange", function(){ setTimeout(resize, 200); });
+
+  loadBest();
+  updateHUD();
+  // build a static decorative board behind the start overlay
+  grid = makeGridNoMatches();
+  initCells();
+  // wait a tick so layout is settled, then size
+  requestAnimationFrame(function(){
+    resize();
+    requestAnimationFrame(resize);
+  });
+
+})();
+</script>
+
+<style>/* spark-cross-v3 */#sx-apps{position:fixed;left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));z-index:9999;width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.7);color:#fff;border:2px solid rgba(255,255,255,.4);font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;font-family:inherit;box-shadow:0 2px 8px rgba(0,0,0,.4)}#sx-apps:active{transform:scale(.92)}#sx-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,sans-serif}#sx-modal.open{display:flex}#sx-modal-inner{background:#1a1a2e;border:2px solid rgba(255,255,255,.2);border-radius:14px;max-width:420px;width:100%;max-height:80vh;overflow:hidden;display:flex;flex-direction:column;color:#fff}#sx-modal-head{padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.1);display:flex;justify-content:space-between;align-items:center}#sx-modal-head .ttl{font-size:14px;font-weight:bold}#sx-modal-close{background:transparent;border:0;color:#fff;font-size:22px;cursor:pointer;padding:0;line-height:1;width:32px;height:32px}#sx-list-host{flex:1;overflow-y:auto}#sx-modal-list{padding:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px}#sx-modal-list a{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 8px;color:#fff;text-decoration:none;border-radius:10px;background:rgba(255,255,255,.05);font-size:11px;text-align:center;line-height:1.3}#sx-modal-list a:active{background:rgba(255,255,255,.15);transform:scale(.97)}#sx-modal-list .e{font-size:28px;line-height:1}.sx-skel{padding:32px 16px;text-align:center;opacity:.6;font-size:12px}</style>
+<button id="sx-apps" aria-label="other apps">&#127918;</button>
+<script>(function(){var SU="https://qheeiwmzkhovlfdruomk.supabase.co",SK="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFoZWVpd216a2hvdmxmZHJ1b21rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY2NzkyMTEsImV4cCI6MjA5MjI1NTIxMX0.eVKps24w6oydFOIQINhcuAXWlp29fXqylWOX8MxMRe0";var CK="sx_apps_cache_v1",TTL=5*60*1000;var b=document.getElementById("sx-apps");if(!b)return;var m=null,host=null,titleEl=null;function lc(){try{var c=JSON.parse(localStorage.getItem(CK)||"null");if(c&&Date.now()-c.t<TTL)return c.apps}catch(_){}return null}function sc(a){try{localStorage.setItem(CK,JSON.stringify({t:Date.now(),apps:a}))}catch(_){}}function fetchApps(){return fetch(SU+"/rest/v1/apps?select=slug,title,url,emoji&is_public=eq.true&order=created_at",{headers:{"apikey":SK,"Authorization":"Bearer "+SK}}).then(function(r){return r.json()}).then(function(a){if(Array.isArray(a))sc(a);return a})}function render(apps){if(!host)return;while(host.firstChild)host.removeChild(host.firstChild);var list=document.createElement("div");list.id="sx-modal-list";var here="match3-jp";apps.filter(function(a){return a.slug!==here}).forEach(function(a){var lnk=document.createElement("a");lnk.href=a.url;lnk.target="_blank";lnk.rel="noopener noreferrer";var e=document.createElement("span");e.className="e";e.textContent=a.emoji||"🎮";var n=document.createElement("span");n.textContent=a.title;lnk.appendChild(e);lnk.appendChild(n);list.appendChild(lnk)});host.appendChild(list);if(titleEl)titleEl.textContent="もっと遊ぶ ✨ ("+apps.length+"本)"}function open(){if(!m){m=document.createElement("div");m.id="sx-modal";var inner=document.createElement("div");inner.id="sx-modal-inner";var head=document.createElement("div");head.id="sx-modal-head";titleEl=document.createElement("div");titleEl.className="ttl";titleEl.textContent="もっと遊ぶ ✨";var c=document.createElement("button");c.id="sx-modal-close";c.textContent="✕";c.setAttribute("aria-label","close");c.addEventListener("click",close);head.appendChild(titleEl);head.appendChild(c);host=document.createElement("div");host.id="sx-list-host";var sk=document.createElement("div");sk.className="sx-skel";sk.textContent="読み込み中…";host.appendChild(sk);inner.appendChild(head);inner.appendChild(host);m.appendChild(inner);m.addEventListener("click",function(e){if(e.target===m)close()});document.body.appendChild(m);var cached=lc();if(cached)render(cached);fetchApps().then(function(a){if(Array.isArray(a)&&a.length)render(a)}).catch(function(){if(!cached){while(host.firstChild)host.removeChild(host.firstChild);var er=document.createElement("div");er.className="sx-skel";er.textContent="読み込みに失敗しました";host.appendChild(er)}});}m.classList.add("open")}function close(){if(m)m.classList.remove("open")}b.addEventListener("click",open);})();</script>
+<style>/* spark-rules-v1 */#sx-help{position:fixed;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:9999;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.7);color:#fff;border:2px solid rgba(255,255,255,.4);font-size:18px;font-weight:bold;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;font-family:inherit;box-shadow:0 2px 8px rgba(0,0,0,.4)}#sx-help:active{transform:scale(.92)}#sx-rules-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,sans-serif}#sx-rules-modal.open{display:flex}#sx-rules-inner{background:#1a1a2e;border:2px solid rgba(255,255,255,.2);border-radius:14px;max-width:420px;width:100%;max-height:85vh;overflow:hidden;display:flex;flex-direction:column;color:#fff}#sx-rules-head{padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.1);display:flex;justify-content:space-between;align-items:center;flex-shrink:0}#sx-rules-head .ttl{font-size:14px;font-weight:bold}#sx-rules-close{background:transparent;border:0;color:#fff;font-size:22px;cursor:pointer;padding:0;line-height:1;width:32px;height:32px}#sx-rules-body{padding:18px;overflow-y:auto;flex:1;font-size:13px;line-height:1.7;white-space:pre-wrap;word-break:break-word}.sx-rules-skel{padding:32px 16px;text-align:center;opacity:.6;font-size:12px}</style>
+<button id="sx-help" aria-label="rules">?</button>
+<script>(function(){var SU="https://qheeiwmzkhovlfdruomk.supabase.co",SK="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFoZWVpd216a2hvdmxmZHJ1b21rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY2NzkyMTEsImV4cCI6MjA5MjI1NTIxMX0.eVKps24w6oydFOIQINhcuAXWlp29fXqylWOX8MxMRe0";var CK="sx_rules_cache_v2",TTL=86400000;var b=document.getElementById("sx-help");if(!b)return;var m=null,body=null;function lc(s){try{var c=JSON.parse(localStorage.getItem(CK)||"{}");var e=c[s];if(e&&Date.now()-e.ts<TTL)return e.r}catch(_){}return null}function sc(s,r){try{var c=JSON.parse(localStorage.getItem(CK)||"{}");c[s]={r:r,ts:Date.now()};localStorage.setItem(CK,JSON.stringify(c))}catch(_){}}function getSlug(){return"match3-jp"}function fetchRules(s){return fetch(SU+"/rest/v1/apps?select=rules&slug=eq."+encodeURIComponent(s),{headers:{"apikey":SK,"Authorization":"Bearer "+SK}}).then(function(r){return r.json()}).then(function(d){return d&&d[0]&&d[0].rules})}function open(){if(!m){m=document.createElement("div");m.id="sx-rules-modal";var inner=document.createElement("div");inner.id="sx-rules-inner";var head=document.createElement("div");head.id="sx-rules-head";var t=document.createElement("div");t.className="ttl";t.textContent="📖 ルール / 遊び方";var c=document.createElement("button");c.id="sx-rules-close";c.textContent="✕";c.addEventListener("click",close);head.appendChild(t);head.appendChild(c);body=document.createElement("div");body.id="sx-rules-body";var sk=document.createElement("div");sk.className="sx-rules-skel";sk.textContent="読み込み中…";body.appendChild(sk);inner.appendChild(head);inner.appendChild(body);m.appendChild(inner);m.addEventListener("click",function(e){if(e.target===m)close()});document.body.appendChild(m);var slug=getSlug();var cached=lc(slug);if(cached){body.textContent=cached}fetchRules(slug).then(function(r){if(r){sc(slug,r);body.textContent=r}else if(!cached){body.textContent="このアプリのルールはまだ用意されていません。"}}).catch(function(){if(!cached)body.textContent="読み込みに失敗しました"});}m.classList.add("open")}function close(){if(m)m.classList.remove("open")}b.addEventListener("click",open);})();</script>
+<script>/* spark-share-v1 */(function(){var SU=location.href,TT=document.title;function share(){if(navigator.share){navigator.share({title:TT,url:SU}).catch(function(){})}else{try{navigator.clipboard.writeText(SU);if(window.SX)SX.success("URLをコピーしました")}catch(_){}}}window.SX_SHARE=share;document.addEventListener("click",function(e){var t=e.target&&e.target.closest&&e.target.closest("[data-share],.sx-share,#btn-share");if(t){e.preventDefault();share()}})})();</script>
+</body>
+</html>
